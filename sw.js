@@ -1,5 +1,5 @@
 /* オンライン時は常に最新を取得。VERSION を上げると古いキャッシュが消える */
-const VERSION='v3';
+const VERSION='v4';
 const APP_CACHE='spi-app-'+VERSION;
 const FONT_CACHE='spi-fonts';
 const APP_FILES=['./','./index.html','./manifest.webmanifest','./data.js','./icon-180.png','./icon-192.png','./icon-512.png'];
