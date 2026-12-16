@@ -151,6 +151,12 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
 .mhead small,.mlab{font-size:12px;color:var(--sub);font-weight:500}
 .mres table td,.mres table th{text-align:left;white-space:normal}
 .mres .big{font-size:34px;font-weight:700;color:var(--ai)}
+.pnav{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-top:10px}
+.pnav button{font:inherit;font-size:13px;padding:6px 0;border-radius:8px;border:1px solid var(--line,#d0d5dd);background:transparent;color:inherit;cursor:pointer}
+.pnav button.done{background:var(--ai,#1f3a6e);color:#fff;border-color:transparent}
+.pnav button.now{outline:2px solid var(--shu,#d9412e);outline-offset:1px}
+.pstem{font-size:15px;line-height:1.75;padding:10px 12px;border-radius:10px;background:rgba(127,127,127,.08);margin:6px 0 10px}
+.pstem table{margin:6px 0}
 .mock-rules{margin:8px 0 14px;padding-left:1.2em}.mock-rules li{margin:3px 0}
 .rv{margin:8px 0;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--paper)}
 .rv summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}
@@ -190,8 +196,23 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
       <li>テストセンターで出ない分野（情報の過不足・物の流れ・領域）は出題しません</li>
     </ul>
     <div class="bar"><button class="btn pri" data-mock="full">本番形式で始める（約35分）</button><button class="btn" data-mock="half">ハーフで始める（約18分）</button></div>
+    <h2 class="sec">ペーパー形式の模擬テスト</h2>
+    <ul class="mock-rules">
+      <li>27問・35分（言語12問→非言語15問）。目標は20点です</li>
+      <li>全体の制限時間だけで、問題は自由に行き来できます。番号ボタンで好きな問題に移動できます</li>
+      <li>非言語は1つの説明文に2〜3問がつく組問題です。電卓は使えません</li>
+    </ul>
+    <div class="bar" id="paperBtns"></div>
     <p class="hint">本番の画面やしくみを完全に再現したものではなく、時間配分と緊張感に慣れるための練習モードです。</p>
     <div id="mockHist"></div>
+  </div>
+  <div id="paperRun" hidden>
+    <div class="mhead"><span id="pTitle"></span><small id="pTimeT"></small></div>
+    <div class="meter"><i id="pTime"></i></div>
+    <div class="pnav" id="pNav"></div>
+    <article class="card" id="pCard" style="margin-top:10px"></article>
+    <div class="nav"><button class="btn" id="pPrev">前へ</button><button class="btn" id="pNext">次へ</button></div>
+    <div class="nav"><button class="btn" id="pQuit">中断する</button><button class="btn pri" id="pDone">採点する</button></div>
   </div>
   <div id="mockRun" hidden>
     <div class="mhead"><span id="mSec">言語</span><small id="mCount"></small></div>
@@ -291,6 +312,7 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
 </main>
 
 <script src="data.js"></script>
+<script src="mockset.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -505,6 +527,64 @@ $('#mockRes').addEventListener('click',ev=>{
 });
 function showHist(){const h=store.get('spiMock',[]);$('#mockHist').innerHTML=h.length?'<h3 style="font-size:15px;margin:16px 0 6px">これまでの結果</h3><ul style="margin:0;padding-left:1.2em">'+h.map(x=>'<li>'+x.d+'　'+x.m+'　'+x.s.join('　')+'</li>').join('')+'</ul>':''}
 window.__mockShowHist=showHist;
+}
+
+// ---- ペーパー形式の模擬テスト ----
+{
+const SETS=window.MOCKSETS||[];
+let P=null,pTimer=null;
+$('#paperBtns').innerHTML=SETS.map((x,k)=>'<button class="btn pri" data-paper="'+k+'">'+x.name+'を始める（'+x.items.length+'問・'+x.min+'分）</button>').join('');
+document.querySelectorAll('[data-paper]').forEach(b=>b.onclick=()=>pStart(+b.dataset.paper));
+function pStart(k){
+  const set=SETS[k];P={k,set,i:0,ans:set.items.map(()=>[]),t0:Date.now(),end:Date.now()+set.min*60000};
+  window.__mockRunning=true;
+  $('#mockStart').hidden=true;$('#mockRes').hidden=true;$('#paperRun').hidden=false;
+  $('#pTitle').textContent=set.name;
+  pShow();clearInterval(pTimer);pTimer=setInterval(pTick,250);pTick();
+}
+function pTick(){
+  if(!P)return clearInterval(pTimer);
+  const left=Math.max(0,P.end-Date.now()),tot=P.set.min*60000;
+  $('#pTime').style.width=(left/tot*100)+'%';$('#pTime').classList.toggle('warn',left<tot*0.15);
+  $('#pTimeT').textContent='残り '+Math.floor(left/60000)+'分'+String(Math.floor(left/1000)%60).padStart(2,'0')+'秒';
+  if(left<=0){toast('時間切れ：採点します');pGrade()}
+}
+function pShow(){
+  const it=P.set.items[P.i],multi=Array.isArray(it.a),mine=P.ans[P.i];
+  const no=P.set.items.slice(0,P.i+1).filter(x=>x.sec===it.sec).length;
+  $('#pNav').innerHTML=P.set.items.map((x,j)=>'<button data-j="'+j+'" class="'+(P.ans[j].length?'done ':'')+(j===P.i?'now':'')+'">'+(j+1)+'</button>').join('');
+  $('#pCard').innerHTML='<div class="lec">'+it.sec+'　問'+(P.i+1)+'</div>'+(it.s?'<div class="pstem">'+it.s+'</div>':'')+'<div class="q">'+it.q+'</div><div class="ch">'+it.ch.map((o,j)=>'<button data-i="'+j+'" class="'+(mine.includes(j)?'sel':'')+'"><b>'+LET[j]+'</b><span>'+o+'</span></button>').join('')+'</div>'+(multi?'<p class="hint">当てはまるものをすべて選びなさい</p>':'');
+  $('#pPrev').disabled=P.i===0;$('#pNext').disabled=P.i===P.set.items.length-1;
+  $('#left').scrollTop=0;window.scrollTo(0,0);
+}
+$('#pCard').addEventListener('click',ev=>{
+  const b=ev.target.closest('.ch button');if(!b||!P)return;
+  const j=+b.dataset.i,it=P.set.items[P.i];let m=P.ans[P.i];
+  if(Array.isArray(it.a))m=m.includes(j)?m.filter(x=>x!==j):[...m,j];else m=m[0]===j?[]:[j];
+  P.ans[P.i]=m;pShow();
+});
+$('#pNav').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b&&P){P.i=+b.dataset.j;pShow()}});
+$('#pPrev').onclick=()=>{if(P&&P.i>0){P.i--;pShow()}};
+$('#pNext').onclick=()=>{if(P&&P.i<P.set.items.length-1){P.i++;pShow()}};
+$('#pDone').onclick=()=>{if(!P)return;const n=P.ans.filter(a=>!a.length).length;if(confirm(n?'未回答が'+n+'問あります。採点しますか？':'採点しますか？'))pGrade()};
+function pStop(){clearInterval(pTimer);P=null;window.__mockRunning=false;$('#paperRun').hidden=true;$('#mockStart').hidden=false;window.__mockShowHist()}
+$('#pQuit').onclick=()=>{if(confirm('模擬テストを中断しますか？（結果は保存されません）'))pStop()};
+const prevStop=window.__mockStop;window.__mockStop=()=>{if(P)pStop();else prevStop()};
+function pGrade(){
+  clearInterval(pTimer);window.__mockRunning=false;
+  const set=P.set,used=Math.round((Math.min(Date.now(),P.end)-P.t0)/1000);
+  const res=set.items.map((it,j)=>{const c=Array.isArray(it.a)?it.a:[it.a],m=P.ans[j];return m.length===c.length&&m.every(x=>c.includes(x))});
+  const ok=res.filter(Boolean).length,secs=['言語','非言語'];
+  const sr=secs.map(n=>{const ix=set.items.map((x,j)=>j).filter(j=>set.items[j].sec===n);return{n,tot:ix.length,ok:ix.filter(j=>res[j]).length,un:ix.filter(j=>!P.ans[j].length).length}});
+  const hist=store.get('spiMock',[]);hist.unshift({d:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),m:set.name,s:[ok+'/'+set.items.length+'点'].concat(sr.map(x=>x.n+' '+x.ok+'/'+x.tot))});store.set('spiMock',hist.slice(0,10));
+  const ansTxt=(it,a)=>a.length?a.map(j=>LET[j]+' '+it.ch[j]).join('、'):'（未回答）';
+  let h='<div class="card"><h2 class="sec" style="margin-top:0">'+set.name+'の結果</h2><p>得点 <span class="big">'+ok+'</span> / '+set.items.length+'点（目標 '+set.target+'点）　使った時間 '+Math.floor(used/60)+'分'+String(used%60).padStart(2,'0')+'秒</p>';
+  h+=ok>=set.target?'<p class="why">目標点に届きました。間違えた問題の解説を読んで、取りこぼしをなくしましょう。</p>':'<p class="warn">目標まであと'+(set.target-ok)+'点です。間違えた問題の分野を要点ノートで復習しましょう。</p>';
+  h+='<div class="scroll"><table><tr><th>分野</th><th>正解</th><th>未回答</th></tr>'+sr.map(r=>'<tr><td>'+r.n+'</td><td>'+r.ok+'/'+r.tot+'</td><td>'+r.un+'問</td></tr>').join('')+'</table></div>';
+  h+='<h3 style="font-size:16px;margin:16px 0 6px">見直し</h3>'+set.items.map((it,j)=>{const c=Array.isArray(it.a)?it.a:[it.a];return '<details class="rv"><summary><span class="'+(res[j]?'ok':'ng')+'">'+(res[j]?'○':'×')+'</span>問'+(j+1)+'　'+it.sec+'</summary>'+(it.s?'<div class="pstem">'+it.s+'</div>':'')+'<div class="q" style="font-size:16px">'+it.q+'</div><p>あなたの答え：'+ansTxt(it,P.ans[j])+'<br><b>正解：'+ansTxt(it,c)+'</b></p><div class="why">'+it.e+'</div></details>'}).join('');
+  h+='<div class="bar" style="margin-top:14px"><button class="btn pri" id="mAgain">戻る</button></div></div>';
+  P=null;$('#paperRun').hidden=true;$('#mockRes').hidden=false;$('#mockRes').innerHTML=h;$('#left').scrollTop=0;window.scrollTo(0,0);
+}
 }
 
 // ---- 手書きメモ ----

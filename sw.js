@@ -1,8 +1,8 @@
 /* オンライン時は常に最新を取得。VERSION を上げると古いキャッシュが消える */
-const VERSION='v7';
+const VERSION='v8';
 const APP_CACHE='spi-app-'+VERSION;
 const FONT_CACHE='spi-fonts';
-const APP_FILES=['./','./index.html','./manifest.webmanifest','./data.js','./icon-180.png','./icon-192.png','./icon-512.png'];
+const APP_FILES=['./','./index.html','./manifest.webmanifest','./data.js','./mockset.js','./icon-180.png','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(APP_CACHE).then(c=>c.addAll(APP_FILES)).then(()=>self.skipWaiting()));
