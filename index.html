@@ -164,7 +164,7 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
   <p class="hint">電卓は + − * / ^ ( ) が使えます（自宅で受けるWEBテスティングは電卓可、テストセンターは筆算のみ）。問題はすべてこのアプリ用に作ったオリジナルです。1問あたりの目安時間は非言語60秒・言語30秒です。</p>
 </div>
 
-<div id="v-notes" hidden><h2 class="sec">要点ノート</h2><p class="hint" style="margin:-6px 0 10px">SPIの分野ごとに、考え方・解き方の型・例題・つまずきポイントをまとめました。1〜20が非言語、21〜29が言語です。「すべて選ぶ」問題は、当てはまるものを全部選んでから「解答する」を押します。</p><nav class="chnav scroll" id="chnav" aria-label="章"></nav><div id="notes"></div></div>
+<div id="v-notes" hidden><h2 class="sec">要点ノート</h2><p class="hint" style="margin:-6px 0 10px">SPIの分野ごとに、考え方・解き方の型・例題・つまずきポイントをまとめました。1〜20が非言語、21〜29が言語、30〜31が構造的把握です。「すべて選ぶ」問題は、当てはまるものを全部選んでから「解答する」を押します。</p><nav class="chnav scroll" id="chnav" aria-label="章"></nav><div id="notes"></div></div>
 
 <div id="v-tables" hidden>
   <h2 class="sec">非言語の公式</h2>
@@ -269,7 +269,7 @@ const fixedOrder=ch=>ch.some(x=>/^[アイウエオ]$|^[アイウエオ](だけ|�
 const fsel=$('#filter');
 const cnt=n=>Q.filter(q=>q[0]===n).length;
 const grpOpt=g=>'<optgroup label="'+g+'">'+CH.map((c,n)=>c&&c[1]===g?'<option value="'+n+'">'+c[0]+'（'+cnt(n)+'問）</option>':'').join('')+'</optgroup>';
-fsel.innerHTML='<option value="all">すべての問題（'+Q.length+'問）</option><option value="g:非言語">非言語すべて</option><option value="g:言語">言語すべて</option><option value="ng">間違えた問題</option><option value="new">未回答の問題</option>'+grpOpt('非言語')+grpOpt('言語');
+fsel.innerHTML='<option value="all">すべての問題（'+Q.length+'問）</option><option value="g:非言語">非言語すべて</option><option value="g:言語">言語すべて</option><option value="ng">間違えた問題</option><option value="new">未回答の問題</option>'+grpOpt('非言語')+grpOpt('言語')+grpOpt('構造的把握');
 fsel.value=store.get('spiFilter','all');
 if(!fsel.value)fsel.value='all';
 function statText(){const ok=Object.values(rec).filter(v=>v==='ok').length;$('#stat').textContent='正解 '+ok+' / 回答 '+Object.keys(rec).length+' / 全'+Q.length+'問'}
