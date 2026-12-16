@@ -53,6 +53,7 @@ button{cursor:pointer}
     <button role="tab" data-v="practice" aria-selected="true">演習</button>
     <button role="tab" data-v="notes" aria-selected="false">要点ノート</button>
     <button role="tab" data-v="tables" aria-selected="false">早見表</button>
+    <button role="tab" data-v="mock" aria-selected="false">模試</button>
   </nav>
 </header>
 <main class="app">
@@ -143,6 +144,17 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
 .timer.over{color:var(--shu)}
 .grp{font-size:13px;color:var(--sub);font-weight:700;margin:16px 0 4px}
 .qk td,.qk th{text-align:left;white-space:normal}
+.meter{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:4px 0 2px}
+.meter i{display:block;height:100%;width:100%;background:var(--ai);transition:width .25s linear}
+.meter.q{height:14px}.meter.q i{background:var(--ok)}.meter i.warn{background:var(--shu)}
+.mhead{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:4px}
+.mhead small,.mlab{font-size:12px;color:var(--sub);font-weight:500}
+.mres table td,.mres table th{text-align:left;white-space:normal}
+.mres .big{font-size:34px;font-weight:700;color:var(--ai)}
+.mock-rules{margin:8px 0 14px;padding-left:1.2em}.mock-rules li{margin:3px 0}
+.rv{margin:8px 0;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--paper)}
+.rv summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}
+.rv .ok{color:var(--ok);font-weight:700}.rv .ng{color:var(--shu);font-weight:700}
 </style>
 
 <div id="v-practice">
@@ -165,6 +177,33 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
 </div>
 
 <div id="v-notes" hidden><h2 class="sec">要点ノート</h2><p class="hint" style="margin:-6px 0 10px">SPIの分野ごとに、考え方・解き方の型・例題・つまずきポイントをまとめました。1〜20が非言語、21〜29が言語、30〜31が構造的把握です。「すべて選ぶ」問題は、当てはまるものを全部選んでから「解答する」を押します。</p><nav class="chnav scroll" id="chnav" aria-label="章"></nav><div id="notes"></div></div>
+
+<div id="v-mock" hidden>
+  <div id="mockStart" class="card">
+    <h2 class="sec" style="margin-top:0">テストセンター形式の模試</h2>
+    <ul class="mock-rules">
+      <li>言語 → 非言語 の順に出題します（英語はありません）</li>
+      <li>1問ごとに制限時間があり、下のメーターが減っていきます。時間切れになると未回答のまま次の問題へ進みます</li>
+      <li>前の問題には戻れません。答えは最後にまとめて表示します</li>
+      <li>正解すると難しめの問題、間違えるとやさしめの問題が出ます（問題数は決まっていません）</li>
+      <li>電卓は使えません。右の方眼メモは筆算に使えます</li>
+      <li>テストセンターで出ない分野（情報の過不足・物の流れ・領域）は出題しません</li>
+    </ul>
+    <div class="bar"><button class="btn pri" data-mock="full">本番形式で始める（約35分）</button><button class="btn" data-mock="half">ハーフで始める（約18分）</button></div>
+    <p class="hint">本番の画面やしくみを完全に再現したものではなく、時間配分と緊張感に慣れるための練習モードです。</p>
+    <div id="mockHist"></div>
+  </div>
+  <div id="mockRun" hidden>
+    <div class="mhead"><span id="mSec">言語</span><small id="mCount"></small></div>
+    <div class="mlab">この分野の残り時間 <span id="mTotalT"></span></div>
+    <div class="meter"><i id="mTotal"></i></div>
+    <article class="card" id="mCard" style="margin-top:10px"></article>
+    <div class="mlab" style="margin-top:10px">この問題の残り時間</div>
+    <div class="meter q"><i id="mQ"></i></div>
+    <div class="nav"><button class="btn" id="mQuit">中断する</button><button class="btn pri" id="mNext">次へ</button></div>
+  </div>
+  <div id="mockRes" class="mres" hidden></div>
+</div>
 
 <div id="v-tables" hidden>
   <h2 class="sec">非言語の公式</h2>
@@ -347,13 +386,126 @@ $('#notes').addEventListener('click',ev=>{const b=ev.target.closest('[data-pract
 $('#chnav').addEventListener('click',ev=>{const a=ev.target.closest('a');if(!a)return;ev.preventDefault();const t=document.getElementById(a.getAttribute('href').slice(1));if(t)t.scrollIntoView({behavior:'smooth',block:'start'})});
 
 function showView(v,anchor){
+  if(window.__mockRunning&&v!=='mock'){if(!confirm('模試を中断して移動しますか？'))return;window.__mockStop()}
   document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.v===v));
-  ['practice','notes','tables'].forEach(n=>$('#v-'+n).hidden=n!==v);
-  if(v==='practice')render(); else {clearInterval(tInt);setMemo('free','自由メモ（どのタブでも共通）')}
+  ['practice','notes','tables','mock'].forEach(n=>$('#v-'+n).hidden=n!==v);
+  if(v==='practice')render(); else if(v==='mock'){clearInterval(tInt);setMemo('mock','模試のメモ（筆算用）');window.__mockShowHist&&window.__mockShowHist()} else {clearInterval(tInt);setMemo('free','自由メモ（どのタブでも共通）')}
   $('#left').scrollTop=0;window.scrollTo(0,0);
   if(anchor){const t=document.getElementById(anchor);if(t)requestAnimationFrame(()=>t.scrollIntoView({block:'start'}))}
 }
 document.querySelector('.tabs').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)showView(b.dataset.v)});
+
+
+// ---- 模試（テストセンター形式） ----
+{
+const SECS=[{name:'言語',ch:[21,22,23,24,25,26,27,28,29,31]},{name:'非言語',ch:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,30]}];
+const MODES={full:{min:[15,20],label:'本番形式'},half:{min:[7.5,10],label:'ハーフ'}};
+// 分野ごとの難しさ（1やさしい〜3難しい）と1問の制限時間（秒）
+const LV={21:1,22:2,23:2,24:2,25:1,26:3,27:3,28:1,29:1,31:3,1:3,2:2,3:2,4:2,5:1,6:2,7:3,8:1,9:1,10:1,11:2,12:1,13:2,14:3,15:2,16:2,17:2,30:3};
+const TL={21:25,22:20,23:20,24:50,25:25,26:70,27:50,28:15,29:15,31:45,1:80,2:45,3:80,4:80,5:60,6:80,7:80,8:60,9:60,10:60,11:60,12:60,13:60,14:70,15:60,16:60,17:80,30:50};
+let M=null,mTimer=null;
+const now=()=>Date.now();
+function pick(){
+  const sec=SECS[M.sec],lv=M.level;
+  const cand=l=>Q.map((q,i)=>i).filter(i=>sec.ch.includes(Q[i][0])&&!M.used.has(i)&&LV[Q[i][0]]===l);
+  let pool=cand(lv);
+  if(!pool.length)pool=[lv-1,lv+1,lv-2,lv+2].flatMap(l=>cand(l));
+  if(!pool.length)return null;
+  // 同じ分野が続きすぎないように、直前と違う分野を優先
+  const last=M.log.length?Q[M.log[M.log.length-1].id][0]:0;
+  const alt=pool.filter(i=>Q[i][0]!==last);
+  const pl=alt.length?alt:pool;
+  return pl[Math.floor(Math.random()*pl.length)];
+}
+function start(mode){
+  M={mode,sec:-1,used:new Set(),log:[],level:2,secStat:[]};
+  window.__mockRunning=true;
+  $('#mockStart').hidden=true;$('#mockRes').hidden=true;$('#mockRun').hidden=false;
+  nextSection();
+}
+function nextSection(){
+  M.sec++;
+  if(M.sec>=SECS.length){finish();return}
+  M.level=2;M.secStart=now();M.secEnd=now()+MODES[M.mode].min[M.sec]*60000;M.secN=0;
+  toast(SECS[M.sec].name+'の問題を始めます');
+  nextQ();
+}
+function nextQ(){
+  if(now()>=M.secEnd){nextSection();return}
+  const id=pick();
+  if(id==null){nextSection();return}
+  M.used.add(id);M.secN++;
+  const [c,q,ch,a]=Q[id],multi=Array.isArray(a);
+  M.cur={id,multi,perm:ch.map((_,i)=>i),t0:now(),lim:TL[c]*1000};
+  if(!multi&&!Q[id][5]&&!/^[アイウエオ]$|^[アイウエオ](だけ|と)|^[A-FP-T]$|どちらも/.test(ch.join('\n').split('\n').find(x=>/^[アイウエオ]$|^[アイウエオ](だけ|と)|^[A-FP-T]$|どちらも/.test(x))||'')){
+    const p=M.cur.perm;for(let i=p.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}}
+  $('#mSec').textContent=SECS[M.sec].name;
+  $('#mCount').textContent=M.secN+'問目';
+  $('#mCard').innerHTML='<div class="lec">'+CH[c][0]+'</div><div class="q">'+q+'</div><div class="ch">'+M.cur.perm.map((o,i)=>'<button data-i="'+i+'"><b>'+LET[i]+'</b><span>'+ch[o]+'</span></button>').join('')+'</div>'+(multi?'<p class="hint">当てはまるものをすべて選んでから「次へ」</p>':'');
+  $('#left').scrollTop=0;window.scrollTo(0,0);
+  tick();
+}
+function answer(timeout){
+  const cur=M.cur;if(!cur)return;M.cur=null;
+  const [c,,,a]=Q[cur.id];
+  const chosen=[...document.querySelectorAll('#mCard .ch button')].map((x,j)=>x.classList.contains('sel')?cur.perm[j]:-1).filter(j=>j>=0);
+  const correct=Array.isArray(a)?a:[a];
+  const good=!timeout&&chosen.length===correct.length&&chosen.every(j=>correct.includes(j));
+  const sec=Math.round((now()-cur.t0)/100)/10;
+  M.log.push({id:cur.id,sec:M.sec,chosen,good,timeout:timeout||!chosen.length,t:sec,lv:M.level});
+  rec[cur.id]=good?'ok':'ng';store.set('spiRec',rec);
+  M.level=Math.max(1,Math.min(3,M.level+(good?1:-1)));
+  nextQ();
+}
+function tick(){
+  clearInterval(mTimer);
+  mTimer=setInterval(()=>{
+    if(!M)return clearInterval(mTimer);
+    const t=now(),secLeft=Math.max(0,M.secEnd-t),secTot=MODES[M.mode].min[M.sec]*60000;
+    $('#mTotal').style.width=(secLeft/secTot*100)+'%';
+    $('#mTotalT').textContent=Math.floor(secLeft/60000)+'分'+String(Math.floor(secLeft/1000)%60).padStart(2,'0')+'秒';
+    if(M.cur){const left=Math.max(0,M.cur.lim-(t-M.cur.t0)),r=left/M.cur.lim,bar=$('#mQ');bar.style.width=(r*100)+'%';bar.classList.toggle('warn',r<0.25);
+      if(left<=0){toast('時間切れ：次の問題へ');answer(true);return}}
+    if(secLeft<=0&&M.cur){M.cur=null;nextSection()}
+  },200);
+}
+$('#mCard').addEventListener('click',ev=>{
+  const b=ev.target.closest('.ch button');if(!b||!M||!M.cur)return;
+  if(M.cur.multi){b.classList.toggle('sel')}else{document.querySelectorAll('#mCard .ch button').forEach(x=>x.classList.toggle('sel',x===b))}
+});
+$('#mNext').onclick=()=>{if(M&&M.cur)answer(false)};
+function stop(){clearInterval(mTimer);M=null;window.__mockRunning=false;$('#mockRun').hidden=true;$('#mockStart').hidden=false;showHist()}
+window.__mockStop=stop;
+$('#mQuit').onclick=()=>{if(confirm('模試を中断しますか？（結果は保存されません）'))stop()};
+document.querySelectorAll('[data-mock]').forEach(b=>b.onclick=()=>start(b.dataset.mock));
+function finish(){
+  clearInterval(mTimer);window.__mockRunning=false;
+  const L=M.log,mode=M.mode;
+  const secR=SECS.map((s,k)=>{const l=L.filter(x=>x.sec===k);return{name:s.name,n:l.length,ok:l.filter(x=>x.good).length,to:l.filter(x=>x.timeout).length,t:l.reduce((a,x)=>a+x.t,0),hard:l.filter(x=>x.lv===3).length}});
+  const byCh={};L.forEach(x=>{const c=Q[x.id][0];(byCh[c]=byCh[c]||{n:0,ok:0,t:0});byCh[c].n++;if(x.good)byCh[c].ok++;byCh[c].t+=x.t});
+  const weak=Object.entries(byCh).filter(([c,v])=>v.ok/v.n<0.6).sort((a,b)=>a[1].ok/a[1].n-b[1].ok/b[1].n);
+  const tot=L.length,ok=L.filter(x=>x.good).length;
+  const hist=store.get('spiMock',[]);hist.unshift({d:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),m:MODES[mode].label,s:secR.map(x=>x.name+' '+x.ok+'/'+x.n)});store.set('spiMock',hist.slice(0,10));
+  const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+  const lvl=r=>r.n?Math.round(r.hard/r.n*100)+'%':'—';
+  let h='<div class="card"><h2 class="sec" style="margin-top:0">模試の結果（'+MODES[mode].label+'）</h2><p>正解 <span class="big">'+ok+'</span> / '+tot+'問（正答率 '+pct(ok,tot)+'）</p>';
+  h+='<div class="scroll"><table><tr><th>分野</th><th>正解/解答</th><th>正答率</th><th>時間切れ</th><th>1問の平均</th><th>難しい問題の割合</th></tr>'+secR.map(r=>'<tr><td>'+r.name+'</td><td>'+r.ok+'/'+r.n+'</td><td>'+pct(r.ok,r.n)+'</td><td>'+r.to+'問</td><td>'+(r.n?(r.t/r.n).toFixed(1)+'秒':'—')+'</td><td>'+lvl(r)+'</td></tr>').join('')+'</table></div>';
+  h+='<p class="hint">「難しい問題の割合」は、正解を続けて難しい分野まで進めた割合です。高いほど、本番でも高い評価に近づいていると考えられます（目安）。</p>';
+  h+='<h3 style="font-size:16px;margin:14px 0 6px">分野別</h3><div class="scroll"><table><tr><th>分野</th><th>正解/出題</th><th>平均時間</th><th></th></tr>'+Object.entries(byCh).sort((a,b)=>a[0]-b[0]).map(([c,v])=>'<tr><td>'+chName(+c)+'</td><td>'+v.ok+'/'+v.n+'</td><td>'+(v.t/v.n).toFixed(1)+'秒</td><td><button class="btn sm" style="margin:0" data-practice-ch="'+c+'">練習</button></td></tr>').join('')+'</table></div>';
+  h+=weak.length?'<p class="warn"><b>苦手分野</b>'+weak.map(([c])=>CH[c][0]).join('、')+'。要点ノートを読んでから、演習で「間違えた問題」を解き直しましょう。</p>':'<p class="why">正答率が6割を下回った分野はありませんでした。</p>';
+  h+='<h3 style="font-size:16px;margin:16px 0 6px">見直し</h3>'+L.map((x,k)=>{const [c,q,ch,a,e]=Q[x.id];const cor=(Array.isArray(a)?a:[a]).map(j=>ch[j]).join('、');const mine=x.chosen.length?x.chosen.map(j=>ch[j]).join('、'):'（未回答）';return '<details class="rv"><summary><span class="'+(x.good?'ok':'ng')+'">'+(x.good?'○':'×')+'</span>'+(k+1)+'. '+SECS[x.sec].name+'｜'+CH[c][0]+'　'+x.t+'秒'+(x.timeout&&!x.good?'（時間切れ・未回答）':'')+'</summary><div class="q" style="font-size:16px">'+q+'</div><p>あなたの答え：'+mine+'<br><b>正解：'+cor+'</b></p><div class="why">'+e+'</div></details>'}).join('');
+  h+='<div class="bar" style="margin-top:14px"><button class="btn pri" id="mAgain">もう一度受ける</button></div></div>';
+  M=null;
+  $('#mockRun').hidden=true;$('#mockRes').hidden=false;$('#mockRes').innerHTML=h;$('#left').scrollTop=0;window.scrollTo(0,0);
+  statText();
+}
+$('#mockRes').addEventListener('click',ev=>{
+  if(ev.target.closest('#mAgain')){$('#mockRes').hidden=true;$('#mockStart').hidden=false;showHist();return}
+  const b=ev.target.closest('[data-practice-ch]');if(b){fsel.value=b.dataset.practiceCh;store.set('spiFilter',fsel.value);pos=0;showView('practice');build()}
+});
+function showHist(){const h=store.get('spiMock',[]);$('#mockHist').innerHTML=h.length?'<h3 style="font-size:15px;margin:16px 0 6px">これまでの結果</h3><ul style="margin:0;padding-left:1.2em">'+h.map(x=>'<li>'+x.d+'　'+x.m+'　'+x.s.join('　')+'</li>').join('')+'</ul>':''}
+window.__mockShowHist=showHist;
+}
 
 // ---- 手書きメモ ----
 const cv=$('#cv'),sheet=$('#sheet'),ctx=cv.getContext('2d');
