@@ -189,9 +189,9 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
     <h2 class="sec" style="margin-top:0">テストセンター形式の模試</h2>
     <ul class="mock-rules">
       <li>言語 → 非言語 の順に出題します（英語はありません）</li>
-      <li>1問ごとに制限時間があり、下のメーターが減っていきます。時間切れになると未回答のまま次の問題へ進みます</li>
+      <li>メーターは2本です。上は分野全体（言語・非言語）の残り時間、下はその問題の残り時間です。問題の時間切れは未回答のまま次へ進みます</li><li>分野全体の時間が0になると、解いている途中の問題も打ち切られて次の分野（または終了）に進みます。残り時間が少ないときは早めに答えを選びましょう</li><li>制限時間は問題の種類で変わります（二語関係・語句は約20秒、計算は45〜60秒、推論の正誤は90秒など）。長文・表・3文の完成は1画面に2〜5問まとめて出ます</li>
       <li>前の問題には戻れません。答えは最後にまとめて表示します</li>
-      <li>正解すると難しめの問題、間違えるとやさしめの問題が出ます（問題数は決まっていません）</li>
+      <li>言語と非言語で別々に、正解するほど・速く正解するほど難しい問題が出ます。問題数は決まっておらず、速く解くほど多く出ます</li>
       <li>電卓は使えません。右の方眼メモは筆算に使えます</li>
       <li>テストセンターで出ない分野（情報の過不足・物の流れ・領域）は出題しません</li>
     </ul>
@@ -216,10 +216,10 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
   </div>
   <div id="mockRun" hidden>
     <div class="mhead"><span id="mSec">言語</span><small id="mCount"></small></div>
-    <div class="mlab">この分野の残り時間 <span id="mTotalT"></span></div>
+    <div class="mlab">この分野（全体）の残り時間 <span id="mTotalT"></span></div>
     <div class="meter"><i id="mTotal"></i></div>
     <article class="card" id="mCard" style="margin-top:10px"></article>
-    <div class="mlab" style="margin-top:10px">この問題の残り時間</div>
+    <div class="mlab" style="margin-top:10px">この問題の残り時間 <span id="mQT"></span><span id="mLimT"></span></div>
     <div class="meter q"><i id="mQ"></i></div>
     <div class="nav"><button class="btn" id="mQuit">中断する</button><button class="btn pri" id="mNext">次へ</button></div>
   </div>
@@ -422,61 +422,86 @@ document.querySelector('.tabs').addEventListener('click',ev=>{const b=ev.target.
 {
 const SECS=[{name:'言語',ch:[21,22,23,24,25,26,27,28,29,31]},{name:'非言語',ch:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,30]}];
 const MODES={full:{min:[15,20],label:'本番形式'},half:{min:[7.5,10],label:'ハーフ'}};
-// 分野ごとの難しさ（1やさしい〜3難しい）と1問の制限時間（秒）
-const LV={21:1,22:2,23:2,24:2,25:1,26:3,27:3,28:1,29:1,31:3,1:3,2:2,3:2,4:2,5:1,6:2,7:3,8:1,9:1,10:1,11:2,12:1,13:2,14:3,15:2,16:2,17:2,30:3};
-const TL={21:25,22:20,23:20,24:50,25:25,26:70,27:50,28:15,29:15,31:45,1:80,2:45,3:80,4:80,5:60,6:80,7:80,8:60,9:60,10:60,11:60,12:60,13:60,14:70,15:60,16:60,17:80,30:50};
+// 分野ごとの難しさ（1基本〜3発展）と1問の制限時間（秒）。組問題は1問あたりの秒数×問題数
+const LV={21:1,22:1,23:2,24:2,25:1,26:3,27:2,28:1,29:1,31:3,1:3,2:2,3:2,4:2,5:1,6:2,7:3,8:1,9:1,10:1,11:2,12:1,13:2,14:3,15:2,16:2,17:2,30:3};
+const TL={21:20,22:20,23:20,24:50,25:30,26:50,27:25,28:15,29:15,31:45,1:90,2:60,3:75,4:75,5:60,6:75,7:75,8:45,9:50,10:50,11:50,12:50,13:60,14:70,15:60,16:50,17:60,30:50};
+const LVN=['','基本','標準','発展'];
+// 長文・表・3文の完成は、同じ本文を使う問題を1画面にまとめる（組問題）
+const UNITS=(()=>{const used=new Set(),U=[];
+  Q.forEach((q,i)=>{if(used.has(i))return;
+    let ids=[i],stem='';
+    if([17,26,27].includes(q[0])){
+      const mates=Q.map((x,j)=>j).filter(j=>Q[j][0]===q[0]&&Q[j][1].slice(0,140)===q[1].slice(0,140));
+      if(mates.length>1){let p=q[1];mates.forEach(j=>{const s=Q[j][1];let n=0;while(n<p.length&&p[n]===s[n])n++;p=p.slice(0,n)});
+        const cut=Math.max(p.lastIndexOf('</div>')+6,p.lastIndexOf('<br>')+4);if(cut>100){ids=mates;stem=p.slice(0,cut)}}}
+    ids.forEach(j=>used.add(j));U.push({ch:q[0],ids,stem,lim:TL[q[0]]*ids.length});
+  });return U})();
 let M=null,mTimer=null;
 const now=()=>Date.now();
 function pick(){
-  const sec=SECS[M.sec],lv=M.level;
-  const cand=l=>Q.map((q,i)=>i).filter(i=>sec.ch.includes(Q[i][0])&&!M.used.has(i)&&LV[Q[i][0]]===l);
+  const sec=SECS[M.sec],lv=Math.round(M.ab);
+  const cand=l=>UNITS.map((u,k)=>k).filter(k=>sec.ch.includes(UNITS[k].ch)&&!M.used.has(k)&&LV[UNITS[k].ch]===l);
   let pool=cand(lv);
   if(!pool.length)pool=[lv-1,lv+1,lv-2,lv+2].flatMap(l=>cand(l));
   if(!pool.length)return null;
-  // 同じ分野が続きすぎないように、直前と違う分野を優先
-  const last=M.log.length?Q[M.log[M.log.length-1].id][0]:0;
-  const alt=pool.filter(i=>Q[i][0]!==last);
+  const last=M.lastCh;
+  const alt=pool.filter(k=>UNITS[k].ch!==last);
   const pl=alt.length?alt:pool;
   return pl[Math.floor(Math.random()*pl.length)];
 }
 function start(mode){
-  M={mode,sec:-1,used:new Set(),log:[],level:2,secStat:[]};
+  M={mode,sec:-1,used:new Set(),log:[],secInfo:[]};
   window.__mockRunning=true;
   $('#mockStart').hidden=true;$('#mockRes').hidden=true;$('#mockRun').hidden=false;
   nextSection();
 }
-function nextSection(){
+function nextSection(msg){
+  if(M.sec>=0)M.secInfo[M.sec]={end:Math.round(M.ab*10)/10,max:M.maxLv,path:M.path,used:Math.round((Math.min(now(),M.secEnd)-M.secStart)/1000)};
   M.sec++;
   if(M.sec>=SECS.length){finish();return}
-  M.level=2;M.secStart=now();M.secEnd=now()+MODES[M.mode].min[M.sec]*60000;M.secN=0;
-  toast(SECS[M.sec].name+'の問題を始めます');
+  M.ab=2;M.maxLv=2;M.path=[];M.secStart=now();M.secEnd=now()+MODES[M.mode].min[M.sec]*60000;M.secN=0;M.lastCh=0;
+  toast((msg?msg+'：':'')+SECS[M.sec].name+'の問題を始めます');
   nextQ();
 }
+const needFix=ch=>/^[アイウエオ]$|^[アイウエオ](だけ|と)|^[A-FP-T]$|どちらも/;
 function nextQ(){
-  if(now()>=M.secEnd){nextSection();return}
-  const id=pick();
-  if(id==null){nextSection();return}
-  M.used.add(id);M.secN++;
-  const [c,q,ch,a]=Q[id],multi=Array.isArray(a);
-  M.cur={id,multi,perm:ch.map((_,i)=>i),t0:now(),lim:TL[c]*1000};
-  if(!multi&&!Q[id][5]&&!/^[アイウエオ]$|^[アイウエオ](だけ|と)|^[A-FP-T]$|どちらも/.test(ch.join('\n').split('\n').find(x=>/^[アイウエオ]$|^[アイウエオ](だけ|と)|^[A-FP-T]$|どちらも/.test(x))||'')){
-    const p=M.cur.perm;for(let i=p.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}}
+  if(now()>=M.secEnd){nextSection(SECS[M.sec].name+'の時間が終了');return}
+  const k=pick();
+  if(k==null){nextSection();return}
+  const u=UNITS[k];M.used.add(k);M.secN+=u.ids.length;M.lastCh=u.ch;
+  const lvNow=Math.round(M.ab);M.path.push(lvNow);
+  const subs=u.ids.map(id=>{const [c,q,ch,a]=Q[id],multi=Array.isArray(a),perm=ch.map((_,i)=>i);
+    if(!multi&&!Q[id][5]&&!ch.some(x=>needFix().test(x))){for(let i=perm.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]]}}
+    return{id,multi,perm,q:u.stem?q.slice(u.stem.length):q}});
+  M.cur={k,u,subs,lv:lvNow,t0:now(),lim:u.lim*1000};
   $('#mSec').textContent=SECS[M.sec].name;
-  $('#mCount').textContent=M.secN+'問目';
-  $('#mCard').innerHTML='<div class="lec">'+CH[c][0]+'</div><div class="q">'+q+'</div><div class="ch">'+M.cur.perm.map((o,i)=>'<button data-i="'+i+'"><b>'+LET[i]+'</b><span>'+ch[o]+'</span></button>').join('')+'</div>'+(multi?'<p class="hint">当てはまるものをすべて選んでから「次へ」</p>':'');
+  $('#mCount').textContent=(M.secN-u.ids.length+1)+(u.ids.length>1?'〜'+M.secN:'')+'問目';
+  $('#mLimT').textContent='（この画面 '+u.lim+'秒）';
+  $('#mCard').innerHTML='<div class="lec">'+CH[u.ch][0]+(u.ids.length>1?'　·　組問題 '+u.ids.length+'問':'')+'</div>'+(u.stem?'<div class="pstem">'+u.stem+'</div>':'')+subs.map((s,n)=>{const ch=Q[s.id][2];return '<div class="msub" data-n="'+n+'">'+(u.ids.length>1?'<div class="lec" style="margin-top:10px">問'+(n+1)+'</div>':'')+'<div class="q">'+s.q+'</div><div class="ch">'+s.perm.map((o,i)=>'<button data-i="'+i+'"><b>'+LET[i]+'</b><span>'+ch[o]+'</span></button>').join('')+'</div>'+(s.multi?'<p class="hint">当てはまるものをすべて選んでください</p>':'')+'</div>'}).join('');
+  $('#mNext').textContent=u.ids.length>1?'まとめて回答して次へ':'次へ';
   $('#left').scrollTop=0;window.scrollTo(0,0);
   tick();
 }
-function answer(timeout){
+function answer(how){ // how: 'ok'=自分で回答, 'to'=1問の時間切れ, 'cut'=分野の時間切れで打ち切り
   const cur=M.cur;if(!cur)return;M.cur=null;
-  const [c,,,a]=Q[cur.id];
-  const chosen=[...document.querySelectorAll('#mCard .ch button')].map((x,j)=>x.classList.contains('sel')?cur.perm[j]:-1).filter(j=>j>=0);
-  const correct=Array.isArray(a)?a:[a];
-  const good=!timeout&&chosen.length===correct.length&&chosen.every(j=>correct.includes(j));
-  const sec=Math.round((now()-cur.t0)/100)/10;
-  M.log.push({id:cur.id,sec:M.sec,chosen,good,timeout:timeout||!chosen.length,t:sec,lv:M.level});
-  rec[cur.id]=good?'ok':'ng';store.set('spiRec',rec);
-  M.level=Math.max(1,Math.min(3,M.level+(good?1:-1)));
+  const el=[...document.querySelectorAll('#mCard .msub')];
+  const t=Math.round((now()-cur.t0)/100)/10,lim=cur.u.lim;
+  let okN=0;
+  cur.subs.forEach((s,n)=>{
+    const [c,,,a]=Q[s.id];
+    const chosen=how==='cut'?[]:[...el[n].querySelectorAll('.ch button')].map((x,j)=>x.classList.contains('sel')?s.perm[j]:-1).filter(j=>j>=0);
+    const correct=Array.isArray(a)?a:[a];
+    const good=chosen.length===correct.length&&chosen.every(j=>correct.includes(j));
+    if(good)okN++;
+    M.log.push({id:s.id,sec:M.sec,chosen,good,how:chosen.length?'ok':how==='ok'?'none':how,t:Math.round(t/cur.subs.length*10)/10,unitT:t,lim,lv:cur.lv,grp:cur.subs.length});
+    if(how!=='cut'){rec[s.id]=good?'ok':'ng'}
+  });
+  store.set('spiRec',rec);
+  if(how==='cut')return;
+  // 難しさの調整：正答率と速さの両方を使う
+  const r=okN/cur.subs.length,fast=t<=lim*0.5,slow=t>lim*0.85;
+  let d=r>=0.8?(fast?1:slow?0.25:0.5):r>=0.5?0:-0.75;
+  M.ab=Math.max(1,Math.min(3,M.ab+d));M.maxLv=Math.max(M.maxLv,Math.round(M.ab));
   nextQ();
 }
 function tick(){
@@ -484,38 +509,45 @@ function tick(){
   mTimer=setInterval(()=>{
     if(!M)return clearInterval(mTimer);
     const t=now(),secLeft=Math.max(0,M.secEnd-t),secTot=MODES[M.mode].min[M.sec]*60000;
-    $('#mTotal').style.width=(secLeft/secTot*100)+'%';
+    $('#mTotal').style.width=(secLeft/secTot*100)+'%';$('#mTotal').classList.toggle('warn',secLeft<secTot*0.15);
     $('#mTotalT').textContent=Math.floor(secLeft/60000)+'分'+String(Math.floor(secLeft/1000)%60).padStart(2,'0')+'秒';
+    if(secLeft<=0){if(M.cur)answer('cut');nextSection(SECS[M.sec].name+'の時間が終了');return}
     if(M.cur){const left=Math.max(0,M.cur.lim-(t-M.cur.t0)),r=left/M.cur.lim,bar=$('#mQ');bar.style.width=(r*100)+'%';bar.classList.toggle('warn',r<0.25);
-      if(left<=0){toast('時間切れ：次の問題へ');answer(true);return}}
-    if(secLeft<=0&&M.cur){M.cur=null;nextSection()}
+      $('#mQT').textContent=Math.ceil(left/1000)+'秒';
+      if(left<=0){toast('時間切れ：次の問題へ');answer('to');return}}
   },200);
 }
 $('#mCard').addEventListener('click',ev=>{
   const b=ev.target.closest('.ch button');if(!b||!M||!M.cur)return;
-  if(M.cur.multi){b.classList.toggle('sel')}else{document.querySelectorAll('#mCard .ch button').forEach(x=>x.classList.toggle('sel',x===b))}
+  const sub=b.closest('.msub'),s=M.cur.subs[+sub.dataset.n];
+  if(s.multi){b.classList.toggle('sel')}else{sub.querySelectorAll('.ch button').forEach(x=>x.classList.toggle('sel',x===b))}
 });
-$('#mNext').onclick=()=>{if(M&&M.cur)answer(false)};
+$('#mNext').onclick=()=>{if(M&&M.cur)answer('ok')};
 function stop(){clearInterval(mTimer);M=null;window.__mockRunning=false;$('#mockRun').hidden=true;$('#mockStart').hidden=false;showHist()}
 window.__mockStop=stop;
 $('#mQuit').onclick=()=>{if(confirm('模試を中断しますか？（結果は保存されません）'))stop()};
 document.querySelectorAll('[data-mock]').forEach(b=>b.onclick=()=>start(b.dataset.mock));
 function finish(){
   clearInterval(mTimer);window.__mockRunning=false;
-  const L=M.log,mode=M.mode;
-  const secR=SECS.map((s,k)=>{const l=L.filter(x=>x.sec===k);return{name:s.name,n:l.length,ok:l.filter(x=>x.good).length,to:l.filter(x=>x.timeout).length,t:l.reduce((a,x)=>a+x.t,0),hard:l.filter(x=>x.lv===3).length}});
+  const L=M.log,mode=M.mode,info=M.secInfo;
+  const secR=SECS.map((s,k)=>{const l=L.filter(x=>x.sec===k),ans=l.filter(x=>x.how==='ok');return{name:s.name,n:l.length,ok:l.filter(x=>x.good).length,to:l.filter(x=>x.how==='to'||x.how==='none').length,cut:l.filter(x=>x.how==='cut').length,t:ans.reduce((a,x)=>a+x.t,0),na:ans.length,inf:info[k]||{end:2,max:2,path:[],used:0}}});
   const byCh={};L.forEach(x=>{const c=Q[x.id][0];(byCh[c]=byCh[c]||{n:0,ok:0,t:0});byCh[c].n++;if(x.good)byCh[c].ok++;byCh[c].t+=x.t});
   const weak=Object.entries(byCh).filter(([c,v])=>v.ok/v.n<0.6).sort((a,b)=>a[1].ok/a[1].n-b[1].ok/b[1].n);
   const tot=L.length,ok=L.filter(x=>x.good).length;
-  const hist=store.get('spiMock',[]);hist.unshift({d:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),m:MODES[mode].label,s:secR.map(x=>x.name+' '+x.ok+'/'+x.n)});store.set('spiMock',hist.slice(0,10));
+  const lvTxt=v=>LVN[Math.round(v)]||'—';
+  const hist=store.get('spiMock',[]);hist.unshift({d:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),m:MODES[mode].label,s:secR.map(x=>x.name+' '+x.ok+'/'+x.n+'（'+lvTxt(x.inf.end)+'）')});store.set('spiMock',hist.slice(0,10));
   const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
-  const lvl=r=>r.n?Math.round(r.hard/r.n*100)+'%':'—';
+  const fmt=s=>Math.floor(s/60)+'分'+String(Math.round(s%60)).padStart(2,'0')+'秒';
   let h='<div class="card"><h2 class="sec" style="margin-top:0">模試の結果（'+MODES[mode].label+'）</h2><p>正解 <span class="big">'+ok+'</span> / '+tot+'問（正答率 '+pct(ok,tot)+'）</p>';
-  h+='<div class="scroll"><table><tr><th>分野</th><th>正解/解答</th><th>正答率</th><th>時間切れ</th><th>1問の平均</th><th>難しい問題の割合</th></tr>'+secR.map(r=>'<tr><td>'+r.name+'</td><td>'+r.ok+'/'+r.n+'</td><td>'+pct(r.ok,r.n)+'</td><td>'+r.to+'問</td><td>'+(r.n?(r.t/r.n).toFixed(1)+'秒':'—')+'</td><td>'+lvl(r)+'</td></tr>').join('')+'</table></div>';
-  h+='<p class="hint">「難しい問題の割合」は、正解を続けて難しい分野まで進めた割合です。高いほど、本番でも高い評価に近づいていると考えられます（目安）。</p>';
+  h+='<div class="scroll"><table><tr><th>分野</th><th>出題数</th><th>正答率</th><th>到達レベル</th><th>1問の平均</th><th>時間切れ</th><th>打ち切り</th></tr>'+secR.map(r=>'<tr><td>'+r.name+'</td><td>'+r.n+'問</td><td>'+pct(r.ok,r.n)+'</td><td>'+lvTxt(r.inf.end)+'（最高 '+lvTxt(r.inf.max)+'）</td><td>'+(r.na?(r.t/r.na).toFixed(1)+'秒':'—')+'</td><td>'+r.to+'問</td><td>'+r.cut+'問</td></tr>').join('')+'</table></div>';
+  h+=secR.map(r=>'<p class="hint" style="margin:4px 0">'+r.name+'のレベルの動き：'+(r.inf.path.length?r.inf.path.reduce((a,v)=>{const l=a[a.length-1];if(l&&l[0]===v)l[1]++;else a.push([v,1]);return a},[]).map(([v,n])=>LVN[v]+(n>1?'×'+n:'')).join(' → '):'—')+'</p>').join('');
+  h+='<p class="hint">到達レベルは、正解するほど・速く正解するほど上がり、間違えると下がります（基本→標準→発展）。最後に「発展」にいるほど、本番でも高い評価に近いと考えられます（目安）。「打ち切り」は、分野の残り時間が0になって途中で終わった問題です。</p>';
+  const slow=L.filter(x=>x.how==='to'||x.how==='none'||(x.how==='ok'&&x.unitT>x.lim*0.8));
+  const seenU=new Set();
+  h+='<h3 style="font-size:16px;margin:14px 0 6px">時間がかかった問題</h3>'+(slow.length?'<div class="scroll"><table><tr><th>分野</th><th>かかった時間</th><th>制限</th><th>結果</th></tr>'+slow.filter(x=>{const k=x.id+':'+x.unitT;if(seenU.has(k))return false;seenU.add(k);return true}).map(x=>'<tr><td>'+chName(Q[x.id][0])+(x.grp>1?'（組'+x.grp+'問）':'')+'</td><td>'+x.unitT+'秒</td><td>'+x.lim+'秒</td><td>'+(x.how==='to'?'時間切れ':x.how==='none'?'未回答':x.good?'○':'×')+'</td></tr>').join('')+'</table></div><p class="hint">制限時間の8割以上使った問題と、時間切れ・未回答の問題です。本番では見切って次に進む判断も大切です。</p>':'<p class="why">制限時間の8割を超えた問題はありませんでした。</p>');
   h+='<h3 style="font-size:16px;margin:14px 0 6px">分野別</h3><div class="scroll"><table><tr><th>分野</th><th>正解/出題</th><th>平均時間</th><th></th></tr>'+Object.entries(byCh).sort((a,b)=>a[0]-b[0]).map(([c,v])=>'<tr><td>'+chName(+c)+'</td><td>'+v.ok+'/'+v.n+'</td><td>'+(v.t/v.n).toFixed(1)+'秒</td><td><button class="btn sm" style="margin:0" data-practice-ch="'+c+'">練習</button></td></tr>').join('')+'</table></div>';
   h+=weak.length?'<p class="warn"><b>苦手分野</b>'+weak.map(([c])=>CH[c][0]).join('、')+'。要点ノートを読んでから、演習で「間違えた問題」を解き直しましょう。</p>':'<p class="why">正答率が6割を下回った分野はありませんでした。</p>';
-  h+='<h3 style="font-size:16px;margin:16px 0 6px">見直し</h3>'+L.map((x,k)=>{const [c,q,ch,a,e]=Q[x.id];const cor=(Array.isArray(a)?a:[a]).map(j=>ch[j]).join('、');const mine=x.chosen.length?x.chosen.map(j=>ch[j]).join('、'):'（未回答）';return '<details class="rv"><summary><span class="'+(x.good?'ok':'ng')+'">'+(x.good?'○':'×')+'</span>'+(k+1)+'. '+SECS[x.sec].name+'｜'+CH[c][0]+'　'+x.t+'秒'+(x.timeout&&!x.good?'（時間切れ・未回答）':'')+'</summary><div class="q" style="font-size:16px">'+q+'</div><p>あなたの答え：'+mine+'<br><b>正解：'+cor+'</b></p><div class="why">'+e+'</div></details>'}).join('');
+  h+='<h3 style="font-size:16px;margin:16px 0 6px">見直し</h3>'+L.map((x,k)=>{const [c,q,ch,a,e]=Q[x.id];const cor=(Array.isArray(a)?a:[a]).map(j=>ch[j]).join('、');const mine=x.chosen.length?x.chosen.map(j=>ch[j]).join('、'):'（未回答）';const tag=x.how==='cut'?'（打ち切り）':x.how==='to'?'（時間切れ）':x.how==='none'?'（未回答）':'';return '<details class="rv"><summary><span class="'+(x.good?'ok':'ng')+'">'+(x.good?'○':'×')+'</span>'+(k+1)+'. '+SECS[x.sec].name+'｜'+CH[c][0]+'　'+LVN[x.lv]+tag+'</summary><div class="q" style="font-size:16px">'+q+'</div><p>あなたの答え：'+mine+'<br><b>正解：'+cor+'</b></p><div class="why">'+e+'</div></details>'}).join('');
   h+='<div class="bar" style="margin-top:14px"><button class="btn pri" id="mAgain">もう一度受ける</button></div></div>';
   M=null;
   $('#mockRun').hidden=true;$('#mockRes').hidden=false;$('#mockRes').innerHTML=h;$('#left').scrollTop=0;window.scrollTo(0,0);
@@ -527,6 +559,7 @@ $('#mockRes').addEventListener('click',ev=>{
 });
 function showHist(){const h=store.get('spiMock',[]);$('#mockHist').innerHTML=h.length?'<h3 style="font-size:15px;margin:16px 0 6px">これまでの結果</h3><ul style="margin:0;padding-left:1.2em">'+h.map(x=>'<li>'+x.d+'　'+x.m+'　'+x.s.join('　')+'</li>').join('')+'</ul>':''}
 window.__mockShowHist=showHist;
+window.__UNITS=UNITS;
 }
 
 // ---- ペーパー形式の模擬テスト ----
