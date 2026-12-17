@@ -190,11 +190,11 @@ table.sym{border-collapse:collapse;font-size:14px;margin:4px 0 8px;width:auto;ba
     <h2 class="sec" style="margin-top:0">テストセンター形式の模試</h2>
     <ul class="mock-rules">
       <li>言語 → 非言語 の順に出題します（英語はありません）</li>
-      <li>メーターは2本です。上は分野全体（言語・非言語）の残り時間、下はその問題の残り時間です。問題の時間切れは未回答のまま次へ進みます</li><li>分野全体の時間が0になると、解いている途中の問題も打ち切られて次の分野（または終了）に進みます。残り時間が少ないときは早めに答えを選びましょう</li><li>制限時間は問題の種類で変わります（二語関係・語句は約20秒、計算は45〜60秒、推論の正誤は90秒など）。長文・表・3文の完成は1画面に2〜5問まとめて出ます</li>
+      <li>メーターは2本です。上は分野全体（言語・非言語）の残り時間、下はその問題の残り時間です。問題の時間切れは未回答のまま次へ進みます</li><li>分野全体の時間が0になると、解いている途中の問題も打ち切られて次の分野（または終了）に進みます。残り時間が少ないときは早めに答えを選びましょう</li><li>制限時間は問題の種類で変わります（二語関係・語句は約20秒、計算は45〜60秒、推論の正誤は90秒など）。長文読解と表の読み取りは1画面に2〜5問まとめて出ます</li>
       <li>前の問題には戻れません。答えは最後にまとめて表示します</li>
       <li>言語と非言語で別々に、正解するほど・速く正解するほど難しい問題が出ます。問題数は決まっておらず、速く解くほど多く出ます</li>
       <li>電卓は使えません。右の方眼メモは筆算に使えます</li>
-      <li>テストセンターで出ない分野（情報の過不足・物の流れ・領域）は出題しません</li>
+      <li>テストセンターで出ない分野（情報の過不足・物の流れ・領域・3文の完成・熟語の成り立ち・構造的把握）は出題しません</li>
     </ul>
     <div class="bar"><button class="btn pri" data-mock="full">本番形式で始める（約35分）</button><button class="btn" data-mock="half">ハーフで始める（約18分）</button></div>
     <h2 class="sec">ペーパー形式の模擬テスト</h2>
@@ -320,6 +320,7 @@ const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 const CH=window.CH, Q=window.Q;
+const TCX={18:'主にWEBテスティング',19:'主にペーパー',20:'主にペーパー',27:'WEBテスティングのみ',28:'WEBテスティングのみ',30:'オプション検査',31:'オプション検査'};// テストセンターで出ない分野
 const chName=c=>CH[c][1]+'｜'+CH[c][0];
 const LET='ABCDEFGH';
 
@@ -330,7 +331,7 @@ let order=Q.map((_,i)=>i), list=[], pos=0, answered=null, perm=[];
 const fixedOrder=ch=>ch.some(x=>/^[アイウエオ]$|^[アイウエオ](だけ|と)|^[A-FP-T]$|どちらも/.test(x));
 const fsel=$('#filter');
 const cnt=n=>Q.filter(q=>q[0]===n).length;
-const grpOpt=g=>'<optgroup label="'+g+'">'+CH.map((c,n)=>c&&c[1]===g?'<option value="'+n+'">'+c[0]+'（'+cnt(n)+'問）</option>':'').join('')+'</optgroup>';
+const grpOpt=g=>'<optgroup label="'+g+'">'+CH.map((c,n)=>c&&c[1]===g?'<option value="'+n+'">'+c[0]+'（'+cnt(n)+'問）'+(TCX[n]?'　※テストセンター外':'')+'</option>':'').join('')+'</optgroup>';
 fsel.innerHTML='<option value="all">すべての問題（'+Q.length+'問）</option><option value="g:非言語">非言語すべて</option><option value="g:言語">言語すべて</option><option value="ng">間違えた問題</option><option value="new">未回答の問題</option>'+grpOpt('非言語')+grpOpt('言語')+grpOpt('構造的把握');
 fsel.value=store.get('spiFilter','all');
 if(!fsel.value)fsel.value='all';
@@ -404,7 +405,7 @@ const lessonHTML=n=>{const L=(window.LS||{})[n];if(!L)return '';
   return '<p class="why">'+L.why+'</p><div class="ls">'+L.sec.map(x=>'<h3>'+x.h+'</h3><p>'+x.p+'</p>'+(x.f?'<div class="fm">'+x.f+'</div>':'')).join('')
   +'<h3>例題（まず自分で解いてから開く）</h3>'+L.ex.map((e,i)=>'<div class="exq"><div class="t">例題'+(i+1)+'</div><p>'+e.q+'</p><details><summary>解き方を見る</summary><div class="a">'+e.a+'</div></details></div>').join('')
   +'<h3>つまずきポイント</h3><ul class="trap">'+L.trap.map(t=>'<li>'+t+'</li>').join('')+'</ul></div>'};
-$('#notes').innerHTML='<div class="card note"><div class="lec">非言語</div><h2>全分野に共通する4つの原則</h2><div class="ls">'+(window.PRINCIPLES||'')+'</div></div>'+CH.slice(1).map((c,i)=>{const n=i+1;return (n===1||CH[n-1][1]!==c[1]?'<p class="grp">'+c[1]+'</p>':'')+'<div class="card note" id="ch'+n+'"><div class="lec">'+c[1]+'　·　'+n+'</div><h2>'+c[0]+'</h2>'+lessonHTML(n)+'<div class="sum"><h3 style="font-size:16px;margin:12px 0 6px">要点まとめ（復習用）</h3><ul>'+c[2].map(x=>'<li>'+x+'</li>').join('')+'</ul><p class="warn"><b>混同注意</b>'+c[3]+'</p></div><button class="btn sm" data-practice="'+n+'">この分野の問題を解く（'+cnt(n)+'問）</button></div>'}).join('');
+$('#notes').innerHTML='<div class="card note"><div class="lec">非言語</div><h2>全分野に共通する4つの原則</h2><div class="ls">'+(window.PRINCIPLES||'')+'</div></div>'+CH.slice(1).map((c,i)=>{const n=i+1;return (n===1||CH[n-1][1]!==c[1]?'<p class="grp">'+c[1]+'</p>':'')+'<div class="card note" id="ch'+n+'"><div class="lec">'+c[1]+'　·　'+n+(TCX[n]?'　·　<span style="color:var(--shu)">テストセンターでは出ない（'+TCX[n]+'）</span>':'')+'</div><h2>'+c[0]+'</h2>'+lessonHTML(n)+'<div class="sum"><h3 style="font-size:16px;margin:12px 0 6px">要点まとめ（復習用）</h3><ul>'+c[2].map(x=>'<li>'+x+'</li>').join('')+'</ul><p class="warn"><b>混同注意</b>'+c[3]+'</p></div><button class="btn sm" data-practice="'+n+'">この分野の問題を解く（'+cnt(n)+'問）</button></div>'}).join('');
 $('#notes').addEventListener('click',ev=>{const b=ev.target.closest('[data-practice]');if(!b)return;fsel.value=b.dataset.practice;store.set('spiFilter',fsel.value);pos=0;showView('practice');build()});
 $('#chnav').addEventListener('click',ev=>{const a=ev.target.closest('a');if(!a)return;ev.preventDefault();const t=document.getElementById(a.getAttribute('href').slice(1));if(t)t.scrollIntoView({behavior:'smooth',block:'start'})});
 
@@ -421,7 +422,7 @@ document.querySelector('.tabs').addEventListener('click',ev=>{const b=ev.target.
 
 // ---- 模試（テストセンター形式） ----
 {
-const SECS=[{name:'言語',ch:[21,22,23,24,25,26,27,28,29,31]},{name:'非言語',ch:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,30]}];
+const SECS=[{name:'言語',ch:[21,22,23,24,25,26,29]},{name:'非言語',ch:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]}];
 const MODES={full:{min:[15,20],label:'本番形式'},half:{min:[7.5,10],label:'ハーフ'}};
 // 分野ごとの難しさ（1基本〜3発展）と1問の制限時間（秒）。組問題は1問あたりの秒数×問題数
 const LV={21:1,22:1,23:2,24:2,25:1,26:3,27:2,28:1,29:1,31:3,1:3,2:2,3:2,4:2,5:1,6:2,7:3,8:1,9:1,10:1,11:2,12:1,13:2,14:3,15:2,16:2,17:2,30:3};
